@@ -60,3 +60,6 @@ Thumbs.db
 
 # Isolated worktrees
 .worktrees/
+
+# Local documentation and academic deliverables (not published to GitHub)
+docs/
