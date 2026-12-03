@@ -3,6 +3,11 @@ import type { AxiosRequestConfig, InternalAxiosRequestConfig } from 'axios';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
+export function clearAuthStorage() {
+  localStorage.removeItem('access_token');
+  localStorage.removeItem('refresh_token');
+}
+
 const api = axios.create({
   baseURL: API_BASE_URL,
   headers: { 'Content-Type': 'application/json' },
@@ -32,7 +37,11 @@ api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
     const originalRequest = error.config as AxiosRequestConfig & { _retry?: boolean };
-    if (error.response?.status !== 401 || originalRequest._retry) return Promise.reject(error);
+    const reqUrl = originalRequest?.url || '';
+    const isAuthEndpoint = reqUrl.includes('/auth/login/') || reqUrl.includes('/auth/refresh/');
+    if (error.response?.status !== 401 || originalRequest._retry || isAuthEndpoint) {
+      return Promise.reject(error);
+    }
 
     if (isRefreshing) {
       return new Promise((resolve, reject) => {
@@ -48,21 +57,26 @@ api.interceptors.response.use(
 
     const refreshToken = localStorage.getItem('refresh_token');
     if (!refreshToken) {
-      localStorage.clear();
+      clearAuthStorage();
       window.location.href = '/login';
       return Promise.reject(error);
     }
 
     try {
       const response = await axios.post(`${API_BASE_URL}/auth/refresh/`, { refresh: refreshToken });
-      const newAccess = response.data.data?.access || response.data.access;
+      const payload = response.data.data || response.data;
+      const newAccess = payload.access;
+      const newRefresh = payload.refresh;
       localStorage.setItem('access_token', newAccess);
+      if (newRefresh) {
+        localStorage.setItem('refresh_token', newRefresh);
+      }
       processQueue(null, newAccess);
       if (originalRequest.headers) originalRequest.headers.Authorization = `Bearer ${newAccess}`;
       return api(originalRequest);
     } catch (refreshError) {
       processQueue(refreshError as Error, null);
-      localStorage.clear();
+      clearAuthStorage();
       window.location.href = '/login';
       return Promise.reject(refreshError);
     } finally {

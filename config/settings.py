@@ -7,7 +7,11 @@ import os
 from pathlib import Path
 from datetime import timedelta
 
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
+
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / '.env', override=False)
 
 
 def get_env(key, default=None, cast=str):
@@ -36,6 +40,9 @@ def get_env(key, default=None, cast=str):
 SECRET_KEY = get_env('SECRET_KEY', 'django-insecure-dev-key-change-in-production')
 
 DEBUG = get_env('DEBUG', True, bool)
+
+if not DEBUG and (not SECRET_KEY or SECRET_KEY.startswith('django-insecure')):
+    raise ImproperlyConfigured('SECRET_KEY segura es requerida cuando DEBUG=False')
 
 ALLOWED_HOSTS = get_env('ALLOWED_HOSTS', 'localhost,127.0.0.1,0.0.0.0', list)
 
@@ -102,7 +109,17 @@ DB_HOST = get_env('DB_HOST', '')
 DB_PORT = get_env('DB_PORT', '')
 DB_OPTIONS = get_env('DB_OPTIONS', {}, dict)
 
-if DB_ENGINE == 'django.db.backends.mysql':
+if DB_ENGINE == 'django.db.backends.sqlite3':
+    sqlite_name = str(DB_NAME)
+    if sqlite_name != ':memory:' and not Path(sqlite_name).is_absolute():
+        sqlite_name = BASE_DIR / sqlite_name
+    DATABASES = {
+        'default': {
+            'ENGINE': DB_ENGINE,
+            'NAME': sqlite_name,
+        }
+    }
+else:
     DATABASES = {
         'default': {
             'ENGINE': DB_ENGINE,
@@ -111,14 +128,8 @@ if DB_ENGINE == 'django.db.backends.mysql':
             'PASSWORD': DB_PASSWORD,
             'HOST': DB_HOST,
             'PORT': DB_PORT,
+            'CONN_MAX_AGE': get_env('DB_CONN_MAX_AGE', 60, int),
             'OPTIONS': DB_OPTIONS,
-        }
-    }
-else:
-    DATABASES = {
-        'default': {
-            'ENGINE': DB_ENGINE,
-            'NAME': DB_NAME,
         }
     }
 
@@ -167,7 +178,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # Authentication
 LOGIN_URL = '/accounts/login/'
-LOGIN_REDIRECT_URL = '/productos/'
+LOGIN_REDIRECT_URL = '/api/docs/'
 LOGOUT_REDIRECT_URL = '/accounts/login/'
 
 # Django REST Framework
@@ -194,6 +205,7 @@ REST_FRAMEWORK = {
         'anon': '60/min',
         'user': '300/min',
         'login': '20/min',
+        'refresh': '30/min',
     },
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'EXCEPTION_HANDLER': 'config.exceptions.custom_exception_handler',

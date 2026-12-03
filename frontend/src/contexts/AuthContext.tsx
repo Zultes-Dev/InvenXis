@@ -1,31 +1,8 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import type { ReactNode } from 'react';
-import { authApi } from '../api';
-
-interface UserData {
-  id: number;
-  username: string;
-  email: string;
-  first_name: string;
-  last_name: string;
-  is_staff: boolean;
-}
-
-interface LoginCredentials {
-  username: string;
-  password: string;
-}
-
-interface AuthContextType {
-  user: UserData | null;
-  isAuthenticated: boolean;
-  isLoading: boolean;
-  login: (credentials: LoginCredentials) => Promise<void>;
-  logout: () => void;
-  refreshUser: () => Promise<void>;
-}
-
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+import { authApi, clearAuthStorage } from '../api';
+import { AuthContext } from './useAuth';
+import type { UserData, LoginCredentials } from './useAuth';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserData | null>(null);
@@ -43,7 +20,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const response = await authApi.me();
       setUser(response.data.data || response.data);
     } catch {
-      localStorage.clear();
+      clearAuthStorage();
       setUser(null);
     } finally {
       setIsLoading(false);
@@ -68,11 +45,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const refresh = localStorage.getItem('refresh_token');
     if (refresh) {
       authApi.logout(refresh).catch(() => undefined).finally(() => {
-        localStorage.clear();
+        clearAuthStorage();
         setUser(null);
       });
     } else {
-      localStorage.clear();
+      clearAuthStorage();
       setUser(null);
     }
   };
@@ -82,12 +59,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth() {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
 }

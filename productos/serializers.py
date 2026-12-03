@@ -123,11 +123,19 @@ class PedidoCreateSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         detalles_data = validated_data.pop('detalles')
-        pedido = Pedido.objects.create(**validated_data)
-        for detalle_data in detalles_data:
-            DetallePedido.objects.create(pedido=pedido, **detalle_data)
-        pedido.calcular_total()
-        return pedido
+        if not detalles_data:
+            raise serializers.ValidationError(
+                {'detalles': 'El pedido debe incluir al menos un producto.'})
+        with transaction.atomic():
+            if not validated_data.get('numero_orden'):
+                validated_data['numero_orden'] = (
+                    f"PO-{timezone.now().strftime('%Y%m%d')}"
+                    f"-{uuid.uuid4().hex[:8].upper()}")
+            pedido = Pedido.objects.create(**validated_data)
+            for detalle_data in detalles_data:
+                DetallePedido.objects.create(pedido=pedido, **detalle_data)
+            pedido.calcular_total()
+            return pedido
 
     def update(self, instance, validated_data):
         detalles_data = validated_data.pop('detalles', None)

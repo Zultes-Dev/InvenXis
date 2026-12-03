@@ -60,6 +60,10 @@ def crear_factura(venta, *, cliente_nombre, cliente_documento,
             })
             subtotal += sub
         descuento = _q2(descuento or 0)
+        if descuento < Decimal('0.00'):
+            raise ValueError('El descuento no puede ser negativo')
+        if descuento > subtotal:
+            raise ValueError('El descuento no puede superar el subtotal')
         base = subtotal - descuento
         iva = _q2(base * Decimal(iva_porcentaje) / Decimal('100'))
         total = base + iva

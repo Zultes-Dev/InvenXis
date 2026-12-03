@@ -4,7 +4,10 @@ import json
 import logging
 from decimal import Decimal
 from io import BytesIO
+from xml.sax.saxutils import escape
 
+from django.conf import settings
+from django.contrib.auth import authenticate, get_user_model
 from django.db import models
 from django.db.models import Sum, Count, F, Q
 from django.http import HttpResponse
@@ -80,12 +83,15 @@ def invalidate_dashboard():
 # =============================================================================
 
 from rest_framework_simplejwt.tokens import RefreshToken
-from django.contrib.auth import authenticate
 from .serializers import LoginSerializer
 
 
 class LoginRateThrottle(AnonRateThrottle):
     scope = 'login'
+
+
+class RefreshRateThrottle(AnonRateThrottle):
+    scope = 'refresh'
 
 
 @api_view(['POST'])
@@ -124,10 +130,10 @@ def api_login(request):
 
 
 @api_view(['POST'])
-@permission_classes([permissions.IsAuthenticated])
+@permission_classes([permissions.AllowAny])
+@throttle_classes([RefreshRateThrottle])
 def api_refresh_token(request):
-    """Refresh JWT token."""
-    from rest_framework_simplejwt.tokens import RefreshToken
+    """Refresh JWT token with optional rotation and blacklisting."""
     from rest_framework_simplejwt.exceptions import TokenError
 
     refresh_token = request.data.get('refresh')
@@ -140,6 +146,26 @@ def api_refresh_token(request):
 
     try:
         refresh = RefreshToken(refresh_token)
+        if settings.SIMPLE_JWT.get('ROTATE_REFRESH_TOKENS'):
+            user_id = refresh.get('user_id')
+            User = get_user_model()
+            user = User.objects.filter(pk=user_id, is_active=True).first()
+            if not user:
+                return api_response(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    success=False,
+                    errors=[{'message': 'Usuario no válido o inactivo', 'code': 'invalid_token'}]
+                )
+            if settings.SIMPLE_JWT.get('BLACKLIST_AFTER_ROTATION'):
+                try:
+                    refresh.blacklist()
+                except AttributeError:
+                    pass
+            new_refresh = RefreshToken.for_user(user)
+            return api_response({
+                'access': str(new_refresh.access_token),
+                'refresh': str(new_refresh),
+            })
         return api_response({
             'access': str(refresh.access_token),
         })
@@ -589,7 +615,15 @@ def reporte_inventario_api(request):
 @permission_classes([permissions.IsAuthenticated])
 def reporte_mas_vendidos_api(request):
     """Reporte de productos más vendidos basado en ventas."""
-    top_n = int(request.query_params.get('top', 10))
+    try:
+        top_n = int(request.query_params.get('top', 10))
+    except (TypeError, ValueError):
+        return api_response(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            success=False,
+            errors=[{'field': 'top', 'message': 'El parámetro top debe ser un entero', 'code': 'invalid_parameter'}]
+        )
+    top_n = max(1, min(top_n, 100))
     desde = request.query_params.get('desde')
     hasta = request.query_params.get('hasta')
 
@@ -665,6 +699,13 @@ def reporte_ventas_api(request):
 # EXPORTACIONES
 # =============================================================================
 
+def _sanitize_excel_cell(value):
+    """Neutraliza prefijos de fórmulas Excel/CSV injection."""
+    if isinstance(value, str) and value.startswith(('=', '+', '-', '@', '\t', '\r')):
+        return f"'{value}"
+    return value
+
+
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated])
 def exportar_reporte_excel(request, tipo):
@@ -697,8 +738,8 @@ def exportar_reporte_excel(request, tipo):
 
         for i, p in enumerate(Producto.objects.select_related('proveedor').all(), 2):
             estado = 'Sin Stock' if p.cantidad == 0 else ('Stock Bajo' if p.cantidad <= p.stock_min else 'Normal')
-            vals = [p.nombre, p.categoria, p.cantidad, p.stock_min,
-                    p.proveedor.razon_social if p.proveedor else '',
+            vals = [_sanitize_excel_cell(p.nombre), _sanitize_excel_cell(p.categoria), p.cantidad, p.stock_min,
+                    _sanitize_excel_cell(p.proveedor.razon_social if p.proveedor else ''),
                     float(p.precio), float(p.cantidad * p.precio), estado]
             for col, v in enumerate(vals, 1):
                 c = ws.cell(row=i, column=col, value=v)
@@ -722,8 +763,10 @@ def exportar_reporte_excel(request, tipo):
         for i, p in enumerate(Proveedor.objects.annotate(
                 prod_count=Count('productos')
         ).all(), 2):
-            vals = [p.razon_social, p.nit, p.categoria, p.contacto, p.telefono,
-                    p.email, p.prod_count, 'Activo' if p.estado == 'activo' else 'Inactivo']
+            vals = [_sanitize_excel_cell(p.razon_social), _sanitize_excel_cell(p.nit),
+                    _sanitize_excel_cell(p.categoria), _sanitize_excel_cell(p.contacto),
+                    _sanitize_excel_cell(p.telefono), _sanitize_excel_cell(p.email),
+                    p.prod_count, 'Activo' if p.estado == 'activo' else 'Inactivo']
             for col, v in enumerate(vals, 1):
                 c = ws.cell(row=i, column=col, value=v)
                 c.font = data_font
@@ -744,9 +787,10 @@ def exportar_reporte_excel(request, tipo):
             cell.border = thin_border
 
         for i, v in enumerate(Venta.objects.all(), 2):
-            vals = [v.numero_factura, v.cliente or 'N/A', v.fecha_venta.strftime('%Y-%m-%d'),
-                    float(v.total), v.metodo_pago or 'N/A',
-                    'Completada' if v.estado == 'completada' else v.estado]
+            vals = [_sanitize_excel_cell(v.numero_factura), _sanitize_excel_cell(v.cliente or 'N/A'),
+                    v.fecha_venta.strftime('%Y-%m-%d'),
+                    float(v.total), _sanitize_excel_cell(v.metodo_pago or 'N/A'),
+                    'Completada' if v.estado == 'completada' else _sanitize_excel_cell(v.estado)]
             for col, v in enumerate(vals, 1):
                 c = ws.cell(row=i, column=col, value=v)
                 c.font = data_font
@@ -798,7 +842,7 @@ def exportar_reporte_pdf(request, tipo):
         textColor=colors.HexColor('#E8A230'),
     )
 
-    elements.append(Paragraph(f"InvenXis - Reporte de {tipo}", title_style))
+    elements.append(Paragraph(f"InvenXis - Reporte de {escape(str(tipo))}", title_style))
     elements.append(Paragraph(f"Generado: {timezone.now().strftime('%d/%m/%Y %H:%M')}", styles['Normal']))
     elements.append(Spacer(1, 20))
 
@@ -1088,20 +1132,20 @@ def _generar_factura_pdf(factura):
 
     title_style = ParagraphStyle('FTitle', parent=styles['Title'],
                                  fontSize=20, textColor=brand, spaceAfter=2)
-    elements.append(Paragraph(f"InvenXis — Factura {factura.numero}", title_style))
+    elements.append(Paragraph(f"InvenXis — Factura {escape(str(factura.numero))}", title_style))
     elements.append(Paragraph(
         f"Fecha: {factura.fecha.strftime('%Y-%m-%d %H:%M')} · "
-        f"Estado: {factura.get_estado_display()}",
+        f"Estado: {escape(str(factura.get_estado_display()))}",
         styles['Normal']))
     elements.append(Spacer(1, 6))
 
     elements.append(Paragraph(
-        f"<b>Cliente:</b> {factura.cliente_nombre} · "
-        f"Doc: {factura.cliente_documento}"
-        + (f" · {factura.cliente_email}" if factura.cliente_email else ''),
+        f"<b>Cliente:</b> {escape(str(factura.cliente_nombre))} · "
+        f"Doc: {escape(str(factura.cliente_documento))}"
+        + (f" · {escape(str(factura.cliente_email))}" if factura.cliente_email else ''),
         styles['Normal']))
     elements.append(Paragraph(
-        f"<b>Venta:</b> {factura.venta.numero_factura}", styles['Normal']))
+        f"<b>Venta:</b> {escape(str(factura.venta.numero_factura))}", styles['Normal']))
     elements.append(Spacer(1, 8))
 
     rows = [['Descripción', 'Cant.', 'P. unitario', 'Subtotal']]
@@ -1126,10 +1170,10 @@ def _generar_factura_pdf(factura):
     elements.append(table)
     elements.append(Spacer(1, 10))
     if factura.cufe:
-        elements.append(Paragraph(f"<b>CUFE:</b> {factura.cufe}", styles['Normal']))
+        elements.append(Paragraph(f"<b>CUFE:</b> {escape(str(factura.cufe))}", styles['Normal']))
     if factura.estado == 'anulada' and factura.motivo_anulacion:
         elements.append(Paragraph(
-            f"<b>ANULADA:</b> {factura.motivo_anulacion}", styles['Normal']))
+            f"<b>ANULADA:</b> {escape(str(factura.motivo_anulacion))}", styles['Normal']))
     doc.build(elements)
     buffer.seek(0)
     return buffer

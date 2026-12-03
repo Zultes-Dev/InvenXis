@@ -1,6 +1,6 @@
 # InvenXis
 
-[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![Django](https://img.shields.io/badge/Django-6.0-092E20?style=for-the-badge&logo=django&logoColor=white)](https://www.djangoproject.com/)
 [![Django REST Framework](https://img.shields.io/badge/DRF-3.15-A93226?style=for-the-badge&logo=django&logoColor=white)](https://www.django-rest-framework.org/)
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=white)](https://react.dev/)
@@ -37,7 +37,7 @@ a React 19 + Vite + TypeScript single-page application on the frontend.
 | Backend      | Python 3.11+ / Django 6.0                                 | MVT application server               |
 | API          | Django REST Framework 3.15                                | REST API (viewsets + serializers)    |
 | Auth         | djangorestframework-simplejwt                              | Access/refresh JWT tokens            |
-| Database     | SQLite3 (dev)                                             | Local persistence (MySQL-ready)      |
+| Database     | SQLite3 (dev)                                             | Local persistence (PostgreSQL-ready) |
 | Frontend     | React 19 + Vite 8 + TypeScript 6                          | SPA with HMR                        |
 | Styling      | Tailwind CSS v4                                           | Utility-first responsive UI          |
 | Charts       | Chart.js 4 + react-chartjs-2                              | Interactive data visualizations      |
@@ -69,7 +69,7 @@ web server.
 
 ### Prerequisites
 
-- Python 3.11+
+- Python 3.12+
 - Node.js 20+
 - Git
 
@@ -175,7 +175,7 @@ npm run lint
 
 ## Roadmap
 
-- [ ] MySQL/PostgreSQL production database profile + Docker Compose
+- [ ] PostgreSQL production database profile + Docker Compose
 - [ ] Multi-tenant organizations and fine-grained RBAC
 - [ ] Product barcode/QR scanning on the SPA
 - [ ] Automated end-to-end tests (Playwright) + coverage reports in CI
