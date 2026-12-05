@@ -8,6 +8,7 @@ app_name = 'productos'
 urlpatterns = [
     # Health (público, sin auth)
     path('health/', api_views.api_health, name='api_health'),
+    path('categorias/', api_views.api_categorias, name='api_categorias'),
 
     # Auth
     path('auth/login/', api_views.api_login, name='api_login'),

@@ -139,6 +139,10 @@ export const dashboardApi = {
   get: () => api.get('/dashboard/'),
 };
 
+export const categoriasApi = {
+  get: () => api.get('/categorias/'),
+};
+
 export const facturasApi = {
   list: (params?: Record<string, any>) => api.get('/facturas/', { params }),
   get: (id: number) => api.get(`/facturas/${id}/`),

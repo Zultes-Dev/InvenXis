@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { productosApi } from '../api';
-import { useProductos, useProveedoresActivos, useProductoMutations } from '../hooks/useApi';
+import { useProductos, useProveedoresActivos, useProductoMutations, useCategorias } from '../hooks/useApi';
 import type { ProductoListItem } from '../types/api';
 import { Button } from '../components/ui/Button';
 import { Input, Select, Textarea } from '../components/ui/Input';
@@ -35,7 +35,14 @@ const emptyFormData: ProductoFormData = {
 };
 
 type FilterEstado = '' | 'activo' | 'inactivo';
-type FilterStock = 'todos' | 'Normal' | 'Stock Bajo' | 'Sin Stock';
+type FilterStock = 'todos' | 'normal' | 'bajo' | 'sin_stock';
+
+const STOCK_FILTERS: { value: FilterStock; label: string }[] = [
+  { value: 'todos', label: 'Todos' },
+  { value: 'normal', label: 'Normal' },
+  { value: 'bajo', label: 'Stock Bajo' },
+  { value: 'sin_stock', label: 'Sin Stock' },
+];
 
 export default function ProductosPage() {
   const [search, setSearch] = useState('');
@@ -83,6 +90,7 @@ export default function ProductosPage() {
   const proveedores = proveedoresActivos?.results ?? [];
 
   const mutations = useProductoMutations();
+  const { data: categorias } = useCategorias();
   const saving = mutations.create.isPending || mutations.update.isPending;
   const deleting = mutations.remove.isPending;
 
@@ -189,7 +197,7 @@ export default function ProductosPage() {
     });
   };
 
-  const filterStockPills: FilterStock[] = ['todos', 'Normal', 'Stock Bajo', 'Sin Stock'];
+  const filterStockPills = STOCK_FILTERS;
 
   const columns = [
     {
@@ -270,20 +278,7 @@ export default function ProductosPage() {
     },
   ];
 
-  const categoriaOptions = [
-    { value: '', label: 'Seleccionar categoría' },
-    { value: 'Llantas', label: 'Llantas' },
-    { value: 'Baterías', label: 'Baterías' },
-    { value: 'Aceites', label: 'Aceites' },
-    { value: 'Frenos', label: 'Frenos' },
-    { value: 'Filtros', label: 'Filtros' },
-    { value: 'Suspensión', label: 'Suspensión' },
-    { value: 'Motor', label: 'Motor' },
-    { value: 'Transmisión', label: 'Transmisión' },
-    { value: 'Eléctrico', label: 'Eléctrico' },
-    { value: 'Carrocería', label: 'Carrocería' },
-    { value: 'Otros', label: 'Otros' },
-  ];
+  const categoriaOptions = categorias?.productos ?? [];
 
   const proveedorOptions = [
     { value: '', label: 'Sin proveedor' },
@@ -348,18 +343,19 @@ export default function ProductosPage() {
           <div className="flex flex-wrap items-center gap-2">
             {filterStockPills.map((pill) => (
               <button
-                key={pill}
+                key={pill.value}
                 onClick={() => {
-                  setFilterStock(pill);
+                  setFilterStock(pill.value);
                   setPage(1);
                 }}
+                aria-pressed={filterStock === pill.value}
                 className={`px-3 py-1.5 text-xs font-mono rounded-full border transition-colors ${
-                  filterStock === pill
+                  filterStock === pill.value
                     ? 'bg-amber-500 text-gray-900 border-amber-500 font-semibold'
                     : 'border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
                 }`}
               >
-                {pill === 'todos' ? 'Todos' : pill}
+                {pill.label}
               </button>
             ))}
           </div>

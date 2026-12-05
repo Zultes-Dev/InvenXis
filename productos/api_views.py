@@ -72,6 +72,32 @@ def api_response(data=None, status_code=status.HTTP_200_OK, success=True, errors
     return Response(payload, status=status_code)
 
 
+def _search_term(request):
+    """Término de búsqueda de los listados.
+
+    ``search`` es el nombre canónico; ``q`` sigue aceptándose para no romper
+    clientes ni enlaces existentes.
+    """
+    return (
+        request.query_params.get('search')
+        or request.query_params.get('q')
+        or ''
+    ).strip()
+
+
+def _choice_error(field, value, choices):
+    """Error 400 uniforme para un valor fuera del catálogo permitido."""
+    return api_response(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        success=False,
+        errors=[{
+            'field': field,
+            'message': f"Valor no permitido para '{field}': {value}",
+            'allowed': [key for key, _ in choices],
+        }],
+    )
+
+
 def invalidate_dashboard():
     """Invalida el caché del dashboard tras escrituras de inventario."""
     from django.core.cache import cache
@@ -236,6 +262,26 @@ def api_me(request):
     })
 
 
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def api_categorias(request):
+    """Catálogo de categorías para los formularios de la SPA.
+
+    La fuente de verdad son las choices de los modelos: así la interfaz
+    nunca ofrece valores que el backend vaya a rechazar.
+    """
+    return api_response({
+        'productos': [
+            {'value': value, 'label': label}
+            for value, label in Producto.CATEGORIAS
+        ],
+        'proveedores': [
+            {'value': value, 'label': label}
+            for value, label in Proveedor.CATEGORIAS
+        ],
+    })
+
+
 # =============================================================================
 # PRODUCTOS
 # =============================================================================
@@ -256,22 +302,27 @@ class ProductoListCreateView(APIView):
             queryset = queryset.filter(categoria__iexact=categoria)
 
         estado_stock = request.query_params.get('estado_stock')
-        if estado_stock == 'normal':
-            queryset = queryset.filter(cantidad__gt=F('stock_min'))
-        elif estado_stock == 'bajo':
-            queryset = queryset.filter(cantidad__gt=0, cantidad__lte=F('stock_min'))
-        elif estado_stock == 'sin_stock':
-            queryset = queryset.filter(cantidad=0)
+        if estado_stock:
+            filtros_stock = {
+                'normal': Q(cantidad__gt=F('stock_min')),
+                'bajo': Q(cantidad__gt=0, cantidad__lte=F('stock_min')),
+                'sin_stock': Q(cantidad=0),
+            }
+            if estado_stock not in filtros_stock:
+                return _choice_error('estado_stock', estado_stock, Producto.ESTADOS_STOCK)
+            queryset = queryset.filter(filtros_stock[estado_stock])
 
         estado = request.query_params.get('estado')
         if estado:
+            if estado not in dict(Producto.ESTADOS):
+                return _choice_error('estado', estado, Producto.ESTADOS)
             queryset = queryset.filter(estado=estado)
 
         proveedor_id = request.query_params.get('proveedor')
         if proveedor_id:
             queryset = queryset.filter(proveedor_id=proveedor_id)
 
-        busqueda = request.query_params.get('q')
+        busqueda = _search_term(request)
         if busqueda:
             queryset = queryset.filter(
                 Q(nombre__icontains=busqueda) | Q(categoria__icontains=busqueda) | Q(descripcion__icontains=busqueda)
@@ -356,13 +407,15 @@ class ProveedorListCreateView(APIView):
 
         estado = request.query_params.get('estado')
         if estado:
+            if estado not in dict(Proveedor.ESTADOS):
+                return _choice_error('estado', estado, Proveedor.ESTADOS)
             queryset = queryset.filter(estado=estado)
 
         categoria = request.query_params.get('categoria')
         if categoria:
             queryset = queryset.filter(categoria__iexact=categoria)
 
-        busqueda = request.query_params.get('q')
+        busqueda = _search_term(request)
         if busqueda:
             queryset = queryset.filter(
                 Q(razon_social__icontains=busqueda) | Q(nit__icontains=busqueda) |
@@ -532,6 +585,12 @@ class VentaListCreateView(APIView):
 
     def get(self, request):
         queryset = Venta.objects.prefetch_related('detalles__producto', 'detalles').all()
+
+        estado = request.query_params.get('estado')
+        if estado:
+            if estado not in dict(Venta.ESTADOS):
+                return _choice_error('estado', estado, Venta.ESTADOS)
+            queryset = queryset.filter(estado=estado)
 
         desde = request.query_params.get('desde')
         hasta = request.query_params.get('hasta')
@@ -990,8 +1049,10 @@ class FacturaListView(APIView):
         queryset = Factura.objects.select_related('venta').all()
         estado = request.query_params.get('estado')
         if estado:
+            if estado not in dict(Factura.ESTADOS):
+                return _choice_error('estado', estado, Factura.ESTADOS)
             queryset = queryset.filter(estado=estado)
-        busqueda = request.query_params.get('q')
+        busqueda = _search_term(request)
         if busqueda:
             queryset = queryset.filter(
                 Q(numero__icontains=busqueda)

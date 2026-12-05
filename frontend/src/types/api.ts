@@ -273,6 +273,16 @@ export interface ReporteVentas {
 
 export type ExportType = 'inventario' | 'proveedores' | 'ventas';
 
+export interface CategoriaOpcion {
+  value: string;
+  label: string;
+}
+
+export interface CategoriasFormulario {
+  productos: CategoriaOpcion[];
+  proveedores: CategoriaOpcion[];
+}
+
 export interface FormErrors {
   [key: string]: string | undefined;
 }

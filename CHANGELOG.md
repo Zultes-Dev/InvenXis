@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - GitHub Actions CI (backend tests + coverage, frontend build & lint)
 - Issue and pull request templates
 - Security policy and contributing guidelines
+- `GET /api/categorias/` exposes the product and supplier categories from the model choices
+
+### Fixed
+- Product and supplier forms no longer offer automotive categories (Llantas, Frenos, Aceites...); both now load the backend catalog, so the UI cannot send values the API rejects
+- Product stock filter now sends the canonical values (`normal`, `bajo`, `sin_stock`); previously it sent display labels and the API ignored the filter
+- Product/supplier search now uses the documented `search` parameter (with `q` kept as an alias); previously the API read only `q` and the UI sent `search`
+- Sales list now filters by `estado`; previously the API accepted the parameter and silently returned every sale
+- Unknown `estado`/`estado_stock` values return `400` with the allowed values instead of an unfiltered list
 
 ## [1.1.0] - 2026-08-19
 

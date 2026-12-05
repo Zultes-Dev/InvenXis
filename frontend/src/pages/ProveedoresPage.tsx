@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { proveedoresApi } from '../api';
-import { useProveedores, useProveedorMutations } from '../hooks/useApi';
+import { useProveedores, useProveedorMutations, useCategorias } from '../hooks/useApi';
 import type { ProveedorListItem } from '../types/api';
 import { Button } from '../components/ui/Button';
 import { Input, Select, Textarea } from '../components/ui/Input';
@@ -76,6 +76,7 @@ export default function ProveedoresPage() {
   const error = proveedoresQuery.isError ? 'Error al cargar proveedores' : null;
 
   const mutations = useProveedorMutations();
+  const { data: categorias } = useCategorias();
   const saving = mutations.create.isPending || mutations.update.isPending;
   const deleting = mutations.remove.isPending;
 
@@ -385,9 +386,10 @@ export default function ProveedoresPage() {
             />
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Input
+            <Select
               label="Categoría"
-              placeholder="Ej: Autopartes, Lubricantes..."
+              options={categorias?.proveedores ?? []}
+              placeholder="Seleccionar categoría"
               value={formData.categoria}
               onChange={(e) => handleFormChange('categoria', e.target.value)}
             />

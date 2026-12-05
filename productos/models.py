@@ -49,6 +49,14 @@ class Producto(models.Model):
         ('Herramientas', 'Herramientas'),
     ]
 
+    # Valores canónicos del filtro de existencias. La API los valida para
+    # evitar que un valor desconocido se ignore en silencio.
+    ESTADOS_STOCK = [
+        ('normal', 'Normal'),
+        ('bajo', 'Stock bajo'),
+        ('sin_stock', 'Sin stock'),
+    ]
+
     nombre = models.CharField('Nombre del producto', max_length=200)
     categoria = models.CharField('Categoría', max_length=50, choices=CATEGORIAS)
     precio = models.DecimalField('Precio unitario', max_digits=12, decimal_places=2,

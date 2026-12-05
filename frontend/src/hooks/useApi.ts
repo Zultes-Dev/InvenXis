@@ -6,6 +6,7 @@ import {
 } from '@tanstack/react-query';
 import {
   dashboardApi,
+  categoriasApi,
   facturasApi,
   productosApi,
   proveedoresApi,
@@ -14,6 +15,7 @@ import {
 } from '../api';
 import { unwrap, unwrapPaginated } from '../lib/queryClient';
 import type {
+  CategoriasFormulario,
   DashboardData,
   Factura,
   ProductoListItem,
@@ -29,6 +31,16 @@ export function useDashboard() {
   return useQuery({
     queryKey: ['dashboard'],
     queryFn: async (): Promise<DashboardData> => unwrap(await dashboardApi.get()),
+  });
+}
+
+// ---------------------------------------------------------------- Catálogos
+export function useCategorias() {
+  return useQuery({
+    queryKey: ['categorias'],
+    queryFn: async (): Promise<CategoriasFormulario> =>
+      unwrap(await categoriasApi.get()),
+    staleTime: Infinity,
   });
 }
 

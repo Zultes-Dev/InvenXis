@@ -123,6 +123,7 @@ npm run dev                  # http://localhost:3000 (proxies /api to Django)
 | POST   | `/api/auth/login/`                  | Authenticate, get JWT tokens         |
 | POST   | `/api/auth/refresh/`                | Rotate access token                  |
 | GET    | `/api/auth/me/`                     | Current authenticated user           |
+| GET    | `/api/categorias/`                  | Product/supplier category catalog    |
 | CRUD   | `/api/productos/`                   | Products (filters + pagination)      |
 | CRUD   | `/api/proveedores/`                 | Suppliers (with product counts)      |
 | CRUD   | `/api/proveedores/{id}/pedidos/`    | Purchase orders per supplier         |
@@ -132,6 +133,23 @@ npm run dev                  # http://localhost:3000 (proxies /api to Django)
 | GET    | `/api/reportes/mas-vendidos/`       | Best-selling products ranking        |
 | GET    | `/api/reportes/exportar/pdf|excel/{tipo}/` | Export reports               |
 | GET    | `/api/docs/`, `/api/redoc/`         | Swagger UI / ReDoc docs              |
+
+### Listing filters
+
+`GET /api/productos/`, `/api/proveedores/`, `/api/ventas/` and
+`/api/facturas/` share the same query conventions:
+
+| Parameter | Values | Applies to |
+|-----------|--------|------------|
+| `search` (alias `q`) | free text | productos, proveedores, facturas |
+| `estado` | model choices (`activo`, `inactivo`, `completada`, `cancelada`, `pendiente`, `borrador`, `validada_dian`, `error`, `anulada`) | according to the endpoint |
+| `estado_stock` | `normal`, `bajo`, `sin_stock` | productos |
+| `categoria` | category value | productos, proveedores |
+| `desde`, `hasta` | ISO date | ventas |
+| `page`, `page_size` | integers (`page_size` max 100) | all listings |
+
+Unknown enum values return `400` with the list of allowed values; they are
+never ignored silently.
 
 ## Project Structure
 
